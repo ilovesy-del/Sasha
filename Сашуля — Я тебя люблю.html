@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Сашуля — Я тебя люблю</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Атмосферный ночной темно-бордовый фон без скролла и лишних элементов */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #090205;
+      background-image:
+        radial-gradient(circle at 50% 48%, rgba(135, 18, 48, 0.38) 0%, rgba(58, 8, 24, 0.46) 38%, rgba(16, 3, 9, 0.90) 76%, #060103 100%),
+        linear-gradient(160deg, #13030a 0%, #070104 50%, #15030b 100%);
+      overflow: hidden;
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    /* Вступительный текст: локальный каллиграфический/рукописный стиль с розово-золотым свечением */
+    .intro-caption {
+      font-family: 'Snell Roundhand', 'Segoe Script', 'Apple Chancery', 'Brush Script MT', 'Cormorant Garamond', Georgia, cursive, serif;
+      font-style: italic;
+      font-weight: 500;
+      color: #fff6f8;
+      text-shadow:
+        0 0 12px rgba(255, 105, 145, 0.88),
+        0 0 28px rgba(255, 190, 125, 0.62),
+        0 0 54px rgba(220, 28, 78, 0.52);
+      transition:
+        opacity 1.1s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 1.2s cubic-bezier(0.22, 1, 0.36, 1),
+        filter 1.1s ease;
+      will-change: opacity, transform, filter;
+    }
+
+    .caption-hidden {
+      opacity: 0;
+      transform: scale(0.94) translateY(8px);
+      filter: blur(4px);
+    }
+
+    .caption-visible {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+      filter: blur(0px);
+    }
+
+    .caption-exit {
+      opacity: 0;
+      transform: scale(1.04) translateY(-6px);
+      filter: blur(4px);
+    }
+  </style>
+</head>
+<body class="text-white relative flex items-center justify-center">
+
+  <!-- Фоновый холст для мягкого сияния, искр боке и парящих мини-сердечек -->
+  <canvas id="bgCanvas" class="fixed inset-0 w-full h-full z-0 pointer-events-none"></canvas>
+
+  <!-- Основной холст для сердца из фраз -->
+  <canvas id="heartCanvas" class="fixed inset-0 w-full h-full z-10"></canvas>
+
+  <!-- Вступительный текстовый слой -->
+  <div id="introLayer" class="fixed inset-0 z-20 flex items-center justify-center px-6 pointer-events-none">
+    <h1 id="introText" class="intro-caption caption-hidden text-center tracking-wide text-5xl sm:text-7xl md:text-8xl leading-tight py-2">
+      Сашуля
+    </h1>
+  </div>
+
+  <script>
+    /**
+     * Романтическая интерактивная открытка для Сашули:
+     * 1. Мгновенный запуск без ожидания внешних шрифтов
+     * 2. Глубокий темно-бордовый фон с парящими огоньками боке и мини-сердечками
+     * 3. Плавная смена надписей «Сашуля» -> «Я тебя люблю»
+     * 4. Послойное заполнение сердца от внешнего контура к центру фразами на разных языках
+     * 5. Мягкая подсветка слов при наведении/тапе и деликатная пульсация готового сердца
+     */
+
+    // Признания «Я тебя люблю» на разных языках мира
+    const PHRASES = [
+      "Я тебя люблю",
+      "I love you",
+      "Te amo",
+      "Je t'aime",
+      "Ti amo",
+      "Ich liebe dich",
+      "愛してる",
+      "사랑해",
+      "我爱你",
+      "Seni seviyorum",
+      "Kocham cię",
+      "Eu te amo",
+      "Σ' αγαπώ",
+      "Ik hou van jou",
+      "Jag älskar dig",
+      "Miluji tě",
+      "Te iubesc",
+      "Szeretlek",
+      "بحبك",
+      "मैं तुमसे प्यार करता हूँ",
+      "Anh yêu em",
+      "Aku cinta kamu",
+      "Mahal kita",
+      "Jeg elsker deg",
+      "Rakastan sinua",
+      "Volim te"
+    ];
+
+    // Палитра теплых рубиново-алых и нежно-розовых оттенков
+    const RED_PALETTE = [
+      { color: "#ff2e55", glow: "rgba(255, 46, 85, 0.65)" },
+      { color: "#ff5274", glow: "rgba(255, 82, 116, 0.65)" },
+      { color: "#e6193c", glow: "rgba(230, 25, 60, 0.60)" },
+      { color: "#ff7591", glow: "rgba(255, 117, 145, 0.68)" },
+      { color: "#d41135", glow: "rgba(212, 17, 53, 0.55)" }
+    ];
+
+    const bgCanvas = document.getElementById("bgCanvas");
+    const bgCtx = bgCanvas.getContext("2d");
+    const canvas = document.getElementById("heartCanvas");
+    const ctx = canvas.getContext("2d");
+    const introText = document.getElementById("introText");
+
+    // Гарантированные начальные размеры до первого resize
+    let width = Math.max(window.innerWidth || document.documentElement.clientWidth || 360, 300);
+    let height = Math.max(window.innerHeight || document.documentElement.clientHeight || 640, 300);
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    // Массивы частиц фона и слов сердца
+    let bgParticles = [];
+    let words = [];
+
+    // Состояние анимации
+    let isInitialized = false;
+    let isHeartActive = false;
+    let heartStartTime = 0;
+    let isHeartCompleted = false;
+    let completionTime = 0;
+
+    // Размеренный темп появления каждого слова (мс) для комфортного чтения
+    const WORD_SPAWN_INTERVAL = 48;
+    // Плавное проявление каждого слова (мс)
+    const WORD_FADE_DURATION = 620;
+
+    // Координаты указателя для подсветки слов
+    let pointerX = -9999;
+    let pointerY = -9999;
+    let activeWordIndex = -1;
+
+    /**
+     * Генерация фоновых светящихся частиц (боке) и парящих мини-сердечек
+     */
+    function initBgParticles() {
+      bgParticles = [];
+      const isMobile = width < 640;
+      const bokehCount = isMobile ? 30 : 52;
+      const miniHeartCount = isMobile ? 14 : 22;
+
+      const bokehColors = [
+        "rgba(255, 115, 150, ",
+        "rgba(255, 200, 140, ",
+        "rgba(235, 55, 95, ",
+        "rgba(255, 160, 180, "
+      ];
+
+      for (let i = 0; i < bokehCount; i++) {
+        bgParticles.push({
+          type: "bokeh",
+          x: Math.random() * width,
+          y: Math.random() * height,
+          radius: 1.6 + Math.random() * (isMobile ? 4.5 : 6.5),
+          speedY: -(0.14 + Math.random() * 0.28),
+          swayAmp: 0.25 + Math.random() * 0.45,
+          swayFreq: 0.0008 + Math.random() * 0.0012,
+          phase: Math.random() * Math.PI * 2,
+          baseAlpha: 0.16 + Math.random() * 0.34,
+          colorPrefix: bokehColors[Math.floor(Math.random() * bokehColors.length)]
+        });
+      }
+
+      for (let i = 0; i < miniHeartCount; i++) {
+        bgParticles.push({
+          type: "heart",
+          x: Math.random() * width,
+          y: Math.random() * height,
+          size: 7 + Math.random() * (isMobile ? 8 : 12),
+          speedY: -(0.18 + Math.random() * 0.32),
+          swayAmp: 0.35 + Math.random() * 0.65,
+          swayFreq: 0.0007 + Math.random() * 0.001,
+          phase: Math.random() * Math.PI * 2,
+          rotation: (Math.random() - 0.5) * 0.5,
+          rotSpeed: (Math.random() - 0.5) * 0.0006,
+          baseAlpha: 0.09 + Math.random() * 0.17,
+          colorPrefix: Math.random() > 0.35 ? "rgba(255, 85, 125, " : "rgba(255, 185, 145, "
+        });
+      }
+    }
+
+    /**
+     * Отрисовка аккуратного векторного мини-сердечка на фоновом холсте
+     */
+    function drawMiniHeart(context, size) {
+      const s = size * 0.5;
+      context.beginPath();
+      context.moveTo(0, s * 0.35);
+      context.bezierCurveTo(-s, -s * 0.5, -s * 1.9, s * 0.45, 0, s * 1.55);
+      context.bezierCurveTo(s * 1.9, s * 0.45, s, -s * 0.5, 0, s * 0.35);
+      context.closePath();
+      context.fill();
+    }
+
+    /**
+     * Параметрическая формула сердца:
+     * x = 16 * sin^3(t)
+     * y = -(13 * cos(t) - 5 * cos(2t) - 2 * cos(3t) - cos(4t))
+     */
+    function getHeartPoint(t, scale) {
+      const sinT = Math.sin(t);
+      const x = 16 * Math.pow(sinT, 3) * scale;
+      const y = -(
+        13 * Math.cos(t) -
+        5 * Math.cos(2 * t) -
+        2 * Math.cos(3 * t) -
+        Math.cos(4 * t)
+      ) * scale;
+      return { x, y };
+    }
+
+    /**
+     * Построение слоев слов от внешнего контура к центру сердца
+     * без перекрытия текста, чтобы каждое признание легко читалось
+     */
+    function generateHeartWords() {
+      const newWords = [];
+      const isMobile = width < 640;
+      const centerX = width * 0.5;
+      // Небольшое смещение вверх, так как нижний кончик сердца длиннее верхней выемки
+      const centerY = height * 0.47;
+
+      // Адаптивный базовый масштаб сердца под ширину и высоту экрана
+      const maxHeartHalfW = width * (isMobile ? 0.45 : 0.41);
+      const maxHeartHalfH = height * (isMobile ? 0.39 : 0.41);
+      const baseScale = Math.min(maxHeartHalfW / 16.5, maxHeartHalfH / 15.5);
+
+      const baseFontSize = Math.max(9.5, Math.min(isMobile ? 11.5 : 14.5, baseScale * 0.86));
+
+      // Слои от внешнего контура (1.0) к центру (0.14)
+      const layerScales = [1.0, 0.85, 0.70, 0.55, 0.40, 0.26, 0.14];
+      const placedBoxes = [];
+      let phraseCursor = 0;
+
+      ctx.save();
+
+      for (let l = 0; l < layerScales.length; l++) {
+        const layerFactor = layerScales[l];
+        const currentScale = baseScale * layerFactor;
+
+        // Внешний контур делаем чуть крупнее и ярче, внутренние слои — деликатнее
+        const fontSize = Math.max(
+          8.5,
+          baseFontSize * (l === 0 ? 1.06 : 0.84 + layerFactor * 0.18)
+        );
+        ctx.font = `600 ${fontSize.toFixed(1)}px 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif`;
+
+        // Шаг обхода по контуру текущего слоя
+        const stepsCount = Math.max(8, Math.round(52 * layerFactor));
+        // Начинаем сверху (t = 0) и идем по часовой стрелке
+        for (let s = 0; s < stepsCount; s++) {
+          const t = (s / stepsCount) * Math.PI * 2;
+          const pt = getHeartPoint(t, currentScale);
+
+          // Подбираем фразу так, чтобы слова не накладывались друг на друга
+          let chosenPhrase = null;
+          let chosenWidth = 0;
+
+          for (let attempt = 0; attempt < PHRASES.length; attempt++) {
+            const candidate = PHRASES[(phraseCursor + attempt) % PHRASES.length];
+            const measuredW = ctx.measureText(candidate).width;
+            const boxW = measuredW + (isMobile ? 6 : 10);
+            const boxH = fontSize * 1.24;
+
+            const left = pt.x - boxW * 0.5;
+            const right = pt.x + boxW * 0.5;
+            const top = pt.y - boxH * 0.5;
+            const bottom = pt.y + boxH * 0.5;
+
+            // Проверяем, не выходит ли слово за края экрана
+            if (centerX + left < 8 || centerX + right > width - 8) {
+              continue;
+            }
+
+            // Проверка пересечения с уже размещенными словами
+            let overlaps = false;
+            for (let b = 0; b < placedBoxes.length; b++) {
+              const box = placedBoxes[b];
+              if (
+                left < box.right &&
+                right > box.left &&
+                top < box.bottom &&
+                bottom > box.top
+              ) {
+                overlaps = true;
+                break;
+              }
+            }
+
+            if (!overlaps) {
+              chosenPhrase = candidate;
+              chosenWidth = boxW;
+              phraseCursor = (phraseCursor + attempt + 1) % PHRASES.length;
+              placedBoxes.push({ left, right, top, bottom });
+              break;
+            }
+          }
+
+          if (chosenPhrase) {
+            const paletteItem =
+              l === 0
+                ? RED_PALETTE[s % 2] // Внешний контур самый насыщенный алый
+                : RED_PALETTE[(l + s) % RED_PALETTE.length];
+
+            newWords.push({
+              phrase: chosenPhrase,
+              centerX,
+              centerY,
+              relX: pt.x,
+              relY: pt.y,
+              fontSize,
+              width: chosenWidth,
+              color: paletteItem.color,
+              glow: paletteItem.glow,
+              hoverProgress: 0
+            });
+          }
+        }
+      }
+
+      // Центральное финальное признание в самой середине сердца
+      const centerPhrase = "Я тебя люблю";
+      const centerFontSize = Math.max(10, baseFontSize * 0.95);
+      ctx.font = `700 ${centerFontSize.toFixed(1)}px 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif`;
+      const centerW = ctx.measureText(centerPhrase).width + 8;
+      const centerBoxH = centerFontSize * 1.25;
+      const cLeft = -centerW * 0.5;
+      const cRight = centerW * 0.5;
+      const cTop = -centerBoxH * 0.5;
+      const cBottom = centerBoxH * 0.5;
+
+      let centerOverlaps = false;
+      for (let b = 0; b < placedBoxes.length; b++) {
+        const box = placedBoxes[b];
+        if (cLeft < box.right && cRight > box.left && cTop < box.bottom && cBottom > box.top) {
+          centerOverlaps = true;
+          break;
+        }
+      }
+
+      if (!centerOverlaps) {
+        newWords.push({
+          phrase: centerPhrase,
+          centerX,
+          centerY,
+          relX: 0,
+          relY: 0,
+          fontSize: centerFontSize,
+          width: centerW,
+          color: "#ff5c7c",
+          glow: "rgba(255, 92, 124, 0.8)",
+          hoverProgress: 0
+        });
+      }
+
+      ctx.restore();
+      words = newWords;
+    }
+
+    /**
+     * Обновление и рендеринг атмосферного заднего фона
+     */
+    function renderBackground(now) {
+      bgCtx.clearRect(0, 0, width, height);
+
+      // Мягкое пульсирующее центральное свечение за сердцем
+      const pulse = 0.5 + 0.5 * Math.sin(now * 0.0009);
+      const glowRadius = Math.min(width, height) * (0.44 + pulse * 0.04);
+      const centerGlow = bgCtx.createRadialGradient(
+        width * 0.5,
+        height * 0.48,
+        0,
+        width * 0.5,
+        height * 0.48,
+        glowRadius
+      );
+      centerGlow.addColorStop(0, `rgba(215, 32, 78, ${0.16 + pulse * 0.05})`);
+      centerGlow.addColorStop(0.55, `rgba(135, 16, 48, ${0.08 + pulse * 0.03})`);
+      centerGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+
+      bgCtx.fillStyle = centerGlow;
+      bgCtx.fillRect(0, 0, width, height);
+
+      // Отрисовка частиц боке и парящих мини-сердечек
+      for (let i = 0; i < bgParticles.length; i++) {
+        const p = bgParticles[i];
+        p.y += p.speedY;
+        p.x += Math.sin(now * p.swayFreq + p.phase) * p.swayAmp;
+
+        const margin = 30;
+        if (p.y < -margin) {
+          p.y = height + margin;
+          p.x = Math.random() * width;
+        }
+        if (p.x < -margin) p.x = width + margin;
+        if (p.x > width + margin) p.x = -margin;
+
+        const twinkle = 0.65 + 0.35 * Math.sin(now * 0.0022 + p.phase);
+        const alpha = (p.baseAlpha * twinkle).toFixed(3);
+
+        if (p.type === "bokeh") {
+          const grad = bgCtx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.radius * 2.2);
+          grad.addColorStop(0, `${p.colorPrefix}${alpha})`);
+          grad.addColorStop(0.5, `${p.colorPrefix}${(alpha * 0.45).toFixed(3)})`);
+          grad.addColorStop(1, `${p.colorPrefix}0)`);
+
+          bgCtx.fillStyle = grad;
+          bgCtx.beginPath();
+          bgCtx.arc(p.x, p.y, p.radius * 2.2, 0, Math.PI * 2);
+          bgCtx.fill();
+        } else {
+          p.rotation += p.rotSpeed;
+          bgCtx.save();
+          bgCtx.translate(p.x, p.y);
+          bgCtx.rotate(p.rotation);
+          bgCtx.fillStyle = `${p.colorPrefix}${alpha})`;
+          bgCtx.shadowColor = `${p.colorPrefix}${(alpha * 0.8).toFixed(3)})`;
+          bgCtx.shadowBlur = 8;
+          drawMiniHeart(bgCtx, p.size);
+          bgCtx.restore();
+        }
+      }
+    }
+
+    /**
+     * Адаптация размеров холстов под окно браузера и плотность пикселей
+     */
+    function handleResize() {
+      width = Math.max(window.innerWidth || document.documentElement.clientWidth || 360, 300);
+      height = Math.max(window.innerHeight || document.documentElement.clientHeight || 640, 300);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      bgCanvas.width = width * dpr;
+      bgCanvas.height = height * dpr;
+      bgCanvas.style.width = `${width}px`;
+      bgCanvas.style.height = `${height}px`;
+      bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      if (bgParticles.length === 0) {
+        initBgParticles();
+      }
+
+      const prevHovers = words.map((w) => w.hoverProgress);
+      generateHeartWords();
+      for (let i = 0; i < Math.min(words.length, prevHovers.length); i++) {
+        words[i].hoverProgress = prevHovers[i];
+      }
+    }
+
+    /**
+     * Обновление координат указателя (мышь или касание на телефоне)
+     */
+    function updatePointer(clientX, clientY) {
+      pointerX = clientX;
+      pointerY = clientY;
+    }
+
+    function clearPointer() {
+      pointerX = -9999;
+      pointerY = -9999;
+      activeWordIndex = -1;
+    }
+
+    /**
+     * Поиск ближайшего видимого слова под курсором / пальцем
+     */
+    function findHoveredWord(visibleCount, breathScale) {
+      if (pointerX < 0 || pointerY < 0 || visibleCount <= 0) {
+        activeWordIndex = -1;
+        return;
+      }
+
+      let closestIdx = -1;
+      let minDistance = Infinity;
+      const hitRadius = width < 640 ? 48 : 56;
+
+      for (let i = 0; i < visibleCount; i++) {
+        const w = words[i];
+        const wx = w.centerX + w.relX * breathScale;
+        const wy = w.centerY + w.relY * breathScale;
+
+        const dx = pointerX - wx;
+        const dy = (pointerY - wy) * 1.4;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+
+        if (dist < hitRadius && dist < minDistance) {
+          minDistance = dist;
+          closestIdx = i;
+        }
+      }
+
+      activeWordIndex = closestIdx;
+    }
+
+    /**
+     * Основной цикл отрисовки на Canvas
+     */
+    function render(now) {
+      renderBackground(now);
+      ctx.clearRect(0, 0, width, height);
+
+      if (isHeartActive && words.length > 0) {
+        const elapsedSinceStart = now - heartStartTime;
+
+        // Количество слов, которые уже начали появляться
+        const visibleCount = Math.min(
+          words.length,
+          Math.floor(elapsedSinceStart / WORD_SPAWN_INTERVAL) + 1
+        );
+
+        // Проверяем завершение полного появления всех слов
+        if (!isHeartCompleted && visibleCount >= words.length) {
+          const lastWordStart = (words.length - 1) * WORD_SPAWN_INTERVAL;
+          if (elapsedSinceStart >= lastWordStart + WORD_FADE_DURATION) {
+            isHeartCompleted = true;
+            completionTime = now;
+          }
+        }
+
+        // Мягкое «дыхание» сердца после полного построения
+        let breathScale = 1;
+        if (isHeartCompleted) {
+          const breathElapsed = (now - completionTime) * 0.001;
+          breathScale = 1 + Math.sin(breathElapsed * 1.6) * 0.024;
+        }
+
+        findHoveredWord(visibleCount, breathScale);
+
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        // Сначала рисуем обычные слова, затем подсвеченное поверх всех
+        for (let pass = 0; pass < 2; pass++) {
+          for (let i = 0; i < visibleCount; i++) {
+            const isHovered = i === activeWordIndex;
+            if ((pass === 0 && isHovered) || (pass === 1 && !isHovered)) continue;
+
+            const w = words[i];
+
+            // Плавная интерполяция подсветки (hover/tap)
+            const targetHover = isHovered ? 1 : 0;
+            w.hoverProgress += (targetHover - w.hoverProgress) * 0.16;
+
+            // Прогресс появления конкретного слова (0..1)
+            const wordSpawnTime = i * WORD_SPAWN_INTERVAL;
+            const rawProgress = Math.min(
+              1,
+              Math.max(0, (elapsedSinceStart - wordSpawnTime) / WORD_FADE_DURATION)
+            );
+            const easeProgress = 1 - Math.pow(1 - rawProgress, 3);
+
+            const x = w.centerX + w.relX * breathScale;
+            const y = w.centerY + w.relY * breathScale;
+
+            const appearScale = 0.82 + 0.18 * easeProgress;
+            const hoverScale = 1 + 0.25 * w.hoverProgress;
+            const finalFontSize = (w.fontSize * appearScale * hoverScale).toFixed(2);
+
+            ctx.save();
+            ctx.globalAlpha = easeProgress;
+            ctx.font = `600 ${finalFontSize}px 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif`;
+
+            if (w.hoverProgress > 0.02) {
+              ctx.fillStyle = w.hoverProgress > 0.5 ? "#fff0f4" : w.color;
+              ctx.shadowColor = "rgba(255, 75, 115, 0.95)";
+              ctx.shadowBlur = 6 + 14 * w.hoverProgress;
+            } else {
+              ctx.fillStyle = w.color;
+              ctx.shadowColor = w.glow;
+              ctx.shadowBlur = 5;
+            }
+
+            ctx.fillText(w.phrase, x, y);
+            ctx.restore();
+          }
+        }
+      }
+
+      requestAnimationFrame(render);
+    }
+
+    /**
+     * Запуск вступительной сцены и переход к построению сердца по точным таймингам
+     */
+    function runSequence() {
+      // 1. Появление «Сашуля» сразу при старте
+      requestAnimationFrame(() => {
+        introText.textContent = "Сашуля";
+        introText.classList.remove("caption-hidden", "caption-exit");
+        introText.classList.add("caption-visible");
+      });
+
+      // 2. Через 2.2 секунды плавно сменяем на «Я тебя люблю»
+      setTimeout(() => {
+        introText.classList.remove("caption-visible");
+        introText.classList.add("caption-exit");
+
+        setTimeout(() => {
+          introText.textContent = "Я тебя люблю";
+          introText.classList.remove("caption-exit");
+          introText.classList.add("caption-hidden");
+          void introText.offsetWidth;
+          introText.classList.remove("caption-hidden");
+          introText.classList.add("caption-visible");
+        }, 650);
+      }, 2200);
+
+      // 3. Еще через 2.5 секунды (итого ~5.35с) «Я тебя люблю» плавно исчезает
+      setTimeout(() => {
+        introText.classList.remove("caption-visible");
+        introText.classList.add("caption-exit");
+      }, 5350);
+
+      // 4. Сразу после исчезновения надписи начинается плавная сборка сердца
+      setTimeout(() => {
+        isHeartActive = true;
+        heartStartTime = performance.now();
+      }, 6150);
+    }
+
+    /**
+     * Единая надежная инициализация (срабатывает мгновенно в DOMContentLoaded и window.onload)
+     */
+    function initApp() {
+      if (isInitialized) return;
+      isInitialized = true;
+
+      handleResize();
+      requestAnimationFrame(render);
+      runSequence();
+    }
+
+    // События окна, мыши и сенсорного экрана
+    window.addEventListener("resize", handleResize);
+
+    canvas.addEventListener("mousemove", (e) => {
+      updatePointer(e.clientX, e.clientY);
+    });
+
+    canvas.addEventListener("mouseleave", clearPointer);
+
+    canvas.addEventListener(
+      "touchstart",
+      (e) => {
+        if (e.touches.length > 0) {
+          updatePointer(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      },
+      { passive: true }
+    );
+
+    canvas.addEventListener(
+      "touchmove",
+      (e) => {
+        if (e.touches.length > 0) {
+          updatePointer(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      },
+      { passive: true }
+    );
+
+    canvas.addEventListener("touchend", () => {
+      setTimeout(clearPointer, 900);
+    });
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", initApp);
+    } else {
+      initApp();
+    }
+    window.addEventListener("load", initApp);
+  </script>
+</body>
+</html>
